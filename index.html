@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tic Tac Toe — GSAP + Three.js</title>
+  <link rel="preconnect" href="https://unpkg.com"/>
+  <style>
+    :root{
+      --bg:#0b0f14; /* deep space */
+      --panel:#0f1621;
+      --panel-2:#141c29;
+      --text:#e7f0ff;
+      --muted:#94a3b8;
+      --accent:#50d0ff;
+      --x:#ff7aa2;
+      --o:#7ef5b6;
+      --win:#ffd166;
+      --shadow:0 10px 30px rgba(0,0,0,.35);
+      --radius:22px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family:ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      color:var(--text); background:var(--bg); overflow:hidden;
+    }
+    /* --- Three.js background canvas --- */
+    #bg{position:fixed; inset:0; z-index:0; display:block}
+
+    /* --- UI Layer --- */
+    .app{position:relative; z-index:10; min-height:100%; display:grid; place-items:center; padding:24px}
+    .card{width:min(920px, 96vw); background:linear-gradient(180deg, var(--panel), var(--panel-2)); border-radius:var(--radius); box-shadow:var(--shadow); padding:24px; backdrop-filter: blur(8px);}
+
+    .top{display:flex; gap:16px; align-items:center; justify-content:space-between; flex-wrap:wrap}
+    .brand{display:flex; align-items:center; gap:12px}
+    .brand .logo{width:42px;height:42px;border-radius:12px;background:radial-gradient(circle at 30% 30%, var(--accent), transparent 60%), linear-gradient(135deg, #1f2937, #0b1321);box-shadow:0 8px 20px rgba(80,208,255,.35) inset}
+    .brand h1{margin:0; font-size:clamp(18px, 3vw, 28px); letter-spacing:.5px}
+
+    .score{display:flex; gap:10px; align-items:center}
+    .pill{padding:8px 12px; border-radius:999px; background:#0b1422; border:1px solid #1f2a3a; color:var(--muted)}
+    .pill strong{color:var(--text)}
+
+    .controls{display:flex; gap:12px; flex-wrap:wrap}
+    button{cursor:pointer; border:none; border-radius:14px; padding:10px 14px; background:#0e1827; color:var(--text); box-shadow:var(--shadow); transition:transform .12s ease, background .2s}
+    button:hover{transform:translateY(-1px); background:#0f1c2e}
+    .primary{background:linear-gradient(135deg, #1a2a44, #153659); border:1px solid #1d3b64}
+
+    .board-wrap{margin-top:20px; display:grid; grid-template-columns:1fr; gap:18px}
+    .status{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px; border-radius:14px; border:1px solid #1f2a3a; background:#0c1320; color:var(--muted)}
+    .status .turn{font-weight:700; color:var(--text)}
+
+    .board{position:relative; width:min(520px, 90vw); aspect-ratio:1/1; margin-inline:auto; display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); gap:12px}
+
+    .cell{position:relative; display:grid; place-items:center; border-radius:18px; background:#0c1320; border:1px solid #1f2a3a; box-shadow:inset 0 0 32px rgba(255,255,255,.02)}
+    .cell:hover{outline:2px solid rgba(80,208,255,.15)}
+    .cell .mark{font-size:clamp(44px, 8vw, 88px); font-weight:900; letter-spacing:.02em; text-shadow:0 8px 20px rgba(0,0,0,.5); transform:scale(.6); opacity:0}
+    .cell .x{color:var(--x)}
+    .cell .o{color:var(--o)}
+    .cell.winner{background:linear-gradient(180deg, rgba(255,209,102,.06), rgba(255,209,102,.02)); border-color:rgba(255,209,102,.5)}
+
+    .line{position:absolute; left:0; top:0; right:0; bottom:0; pointer-events:none}
+    .line .bar{position:absolute; height:8px; border-radius:999px; background:linear-gradient(90deg, var(--win), #fff3c4, var(--win)); box-shadow:0 0 24px rgba(255,209,102,.6); transform-origin:left center; opacity:0}
+
+    .footer{margin-top:18px; font-size:12px; color:var(--muted); text-align:center}
+    .footer a{color:var(--accent); text-decoration:none}
+
+    @media (max-width:480px){
+      .controls button{flex:1}
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bg"></canvas>
+  <div class="app">
+    <div class="card">
+      <div class="top">
+        <div class="brand">
+          <div class="logo"></div>
+          <h1>Tic Tac Toe — <span style="color:var(--accent)">X</span>v/s <span style="color:var(--accent)">O</span></h1>
+        </div>
+        <div class="score">
+          <div class="pill">X Wins: <strong id="xWins">0</strong></div>
+          <div class="pill">O Wins: <strong id="oWins">0</strong></div>
+          <div class="pill">Draws: <strong id="draws">0</strong></div>
+        </div>
+        <div class="controls">
+          <button id="resetRound" class="primary">↻ Reset Round</button>
+          <button id="resetAll">🧹 Reset Scores</button>
+          <button id="swapStart">🔁 Swap First Move</button>
+        </div>
+      </div>
+
+      <div class="board-wrap">
+        <div class="status">
+          <div>Current turn: <span id="turn" class="turn">X</span></div>
+          <div id="statusMsg">Make your move.</div>
+        </div>
+
+        <div id="board" class="board" aria-label="Tic Tac Toe board" role="grid"></div>
+        <div class="line" id="line"><div class="bar" id="bar"></div></div>
+      </div>
+
+      <div class="footer"> Nilesh Tic Tac Toe  Game <a href="https://greensock.com/gsap" target="_blank" rel="noreferrer">GSAP</a>, and <a href="https://threejs.org/" target="_blank" rel="noreferrer">Three.js</a>.</div>
+    </div>
+  </div>
+
+  <!-- Libraries -->
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/three@0.160.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://unpkg.com/gsap@3/dist/gsap.min.js"></script>
+
+  <script>
+  // ---------------------------
+  // Three.js starfield background
+  // ---------------------------
+  ;(function spaceBG(){
+    const canvas = document.getElementById('bg');
+    const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.1, 1000);
+    camera.position.set(0,0,60);
+
+    const resize = ()=>{
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(innerWidth, innerHeight, false);
+      camera.aspect = innerWidth/innerHeight;
+      camera.updateProjectionMatrix();
+    };
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Star points
+    const starCount = 1000;
+    const geo = new THREE.BufferGeometry();
+    const positions = new Float32Array(starCount*3);
+    for(let i=0;i<starCount;i++){
+      const r = 200*Math.cbrt(Math.random());
+      const theta = Math.random()*Math.PI*2;
+      const phi = Math.acos(2*Math.random()-1);
+      positions[i*3+0] = r*Math.sin(phi)*Math.cos(theta);
+      positions[i*3+1] = r*Math.sin(phi)*Math.sin(theta);
+      positions[i*3+2] = r*Math.cos(phi);
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(positions,3));
+    const mat = new THREE.PointsMaterial({size:1.4, sizeAttenuation:true, color:0x9ecfff});
+    const stars = new THREE.Points(geo, mat);
+    scene.add(stars);
+
+    // Soft glow sphere
+    const glowGeo = new THREE.SphereGeometry(18, 64, 64);
+    const glowMat = new THREE.MeshBasicMaterial({color:0x0ea5e9, transparent:true, opacity:0.06});
+    const glow = new THREE.Mesh(glowGeo, glowMat);
+    scene.add(glow);
+
+    // Mouse parallax
+    const mouse = new THREE.Vector2();
+    window.addEventListener('mousemove', (e)=>{
+      mouse.x = (e.clientX / innerWidth) * 2 - 1;
+      mouse.y = (e.clientY / innerHeight) * 2 - 1;
+    });
+
+    function animate(){
+      requestAnimationFrame(animate);
+      stars.rotation.y += 0.0006;
+      stars.rotation.x += 0.0002;
+      glow.rotation.y -= 0.0004;
+      camera.position.x += (mouse.x*2 - camera.position.x)*0.02;
+      camera.position.y += (-mouse.y*1 - camera.position.y)*0.02;
+      camera.lookAt(0,0,0);
+      renderer.render(scene, camera);
+    }
+    animate();
+  })();
+
+  // ---------------------------
+  // Tic Tac Toe game logic + GSAP
+  // ---------------------------
+  ;(function tictactoe(){
+    const boardEl = document.getElementById('board');
+    const statusMsg = document.getElementById('statusMsg');
+    const turnEl = document.getElementById('turn');
+    const bar = document.getElementById('bar');
+
+    const xWinsEl = document.getElementById('xWins');
+    const oWinsEl = document.getElementById('oWins');
+    const drawsEl = document.getElementById('draws');
+
+    const resetRoundBtn = document.getElementById('resetRound');
+    const resetAllBtn = document.getElementById('resetAll');
+    const swapStartBtn = document.getElementById('swapStart');
+
+    let board = Array(9).fill(null);
+    let xTurn = true;
+    let locked = false;
+    let scores = {X:0, O:0, D:0};
+    let firstPlayer = 'X';
+
+    const WINS = [
+      [0,1,2], [3,4,5], [6,7,8], // rows
+      [0,3,6], [1,4,7], [2,5,8], // cols
+      [0,4,8], [2,4,6]           // diags
+    ];
+
+    // Build grid
+    const cells = [];
+    for (let i=0;i<9;i++){
+      const c = document.createElement('button');
+      c.className = 'cell';
+      c.setAttribute('role','gridcell');
+      c.setAttribute('aria-label',`cell ${i+1}`);
+      c.dataset.index = i;
+      c.innerHTML = `<div class="mark"></div>`;
+      c.addEventListener('click', onCellClick);
+      boardEl.appendChild(c);
+      cells.push(c);
+    }
+
+    function onCellClick(e){
+      if(locked) return;
+      const i = +e.currentTarget.dataset.index;
+      if(board[i]){ bump(e.currentTarget); return; }
+      placeMark(i, xTurn ? 'X' : 'O', e.currentTarget);
+      const result = evaluate();
+      if(result) endRound(result);
+      else switchTurn();
+    }
+
+    function placeMark(i, mark, cell){
+      board[i] = mark;
+      const markEl = cell.querySelector('.mark');
+      markEl.textContent = mark;
+      markEl.className = `mark ${mark.toLowerCase()}`;
+      gsap.fromTo(markEl, {scale:0.2, opacity:0, rotate:-20}, {scale:1, opacity:1, rotate:0, duration:.35, ease:'back.out(1.8)'});
+    }
+
+    function evaluate(){
+      for(const combo of WINS){
+        const [a,b,c] = combo;
+        if(board[a] && board[a]===board[b] && board[a]===board[c]){
+          return {type:'win', player:board[a], combo};
+        }
+      }
+      if(board.every(Boolean)) return {type:'draw'};
+      return null;
+    }
+
+    function drawWinLine(combo){
+      // get cell centers
+      const rectBoard = boardEl.getBoundingClientRect();
+      const rects = combo.map(i => cells[i].getBoundingClientRect());
+      const sx = (rects[0].left + rects[0].right)/2 - rectBoard.left;
+      const sy = (rects[0].top + rects[0].bottom)/2 - rectBoard.top;
+      const ex = (rects[2].left + rects[2].right)/2 - rectBoard.left;
+      const ey = (rects[2].top + rects[2].bottom)/2 - rectBoard.top;
+      const dx = ex - sx, dy = ey - sy;
+      const len = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx) * 180/Math.PI;
+
+      Object.assign(bar.style, {
+        width: len + 'px',
+        left: sx + 'px',
+        top: sy + 'px',
+        transform: `rotate(${angle}deg)`,
+      });
+      gsap.fromTo(bar, {scaleX:0, opacity:0}, {scaleX:1, opacity:1, duration:.6, ease:'power3.out'});
+    }
+
+    function endRound(result){
+      locked = true;
+      if(result.type==='win'){
+        statusMsg.textContent = `${result.player} wins!`;
+        if(result.player==='X') scores.X++; else scores.O++;
+        updateScore();
+        highlightCombo(result.combo);
+        drawWinLine(result.combo);
+        confettiBurst(result.combo);
+      }else{
+        statusMsg.textContent = `It's a draw.`;
+        scores.D++; updateScore();
+        gsap.fromTo(boardEl, {filter:'saturate(0.7)'}, {filter:'saturate(1)', duration:.6, ease:'power2.out'});
+      }
+    }
+
+    function highlightCombo(combo){
+      combo.forEach(i=> cells[i].classList.add('winner'));
+      gsap.fromTo(combo.map(i=>cells[i]), {scale:1}, {scale:1.05, yoyo:true, repeat:1, duration:.2});
+    }
+
+    function confettiBurst(combo){
+      const colors = ['#ffd166','#7ef5b6','#ff7aa2','#50d0ff'];
+      const rectBoard = boardEl.getBoundingClientRect();
+      const centerRects = combo.map(i=>cells[i].getBoundingClientRect());
+      const cx = centerRects.reduce((s,r)=>s+(r.left+r.right)/2,0)/3 - rectBoard.left;
+      const cy = centerRects.reduce((s,r)=>s+(r.top+r.bottom)/2,0)/3 - rectBoard.top;
+      for(let i=0;i<18;i++){
+        const p = document.createElement('div');
+        p.style.position='absolute';
+        p.style.left=cx+'px'; p.style.top=cy+'px';
+        p.style.width='8px'; p.style.height='8px';
+        p.style.borderRadius='2px';
+        p.style.background=colors[i%colors.length];
+        p.style.pointerEvents='none';
+        p.style.zIndex=5;
+        boardEl.appendChild(p);
+        const angle = Math.random()*Math.PI*2;
+        const dist = 80 + Math.random()*140;
+        gsap.to(p, {x:Math.cos(angle)*dist, y:Math.sin(angle)*dist, rotation:Math.random()*720-360, opacity:0, duration:0.9, ease:'power3.out', onComplete:()=>p.remove()});
+      }
+    }
+
+    function switchTurn(){
+      xTurn = !xTurn;
+      turnEl.textContent = xTurn ? 'X' : 'O';
+      gsap.fromTo(turnEl, {y:-6, opacity:0}, {y:0, opacity:1, duration:.25});
+    }
+
+    function bump(cell){
+      gsap.fromTo(cell, {x:0}, {x:4, yoyo:true, repeat:3, duration:.05});
+    }
+
+    function updateScore(){
+      xWinsEl.textContent = scores.X;
+      oWinsEl.textContent = scores.O;
+      drawsEl.textContent = scores.D;
+    }
+
+    function clearBoard(nextFirst){
+      locked = false;
+      board.fill(null);
+      cells.forEach(c=>{
+        c.classList.remove('winner');
+        const m = c.querySelector('.mark');
+        m.textContent=''; m.className='mark';
+      });
+      gsap.set(bar, {opacity:0, scaleX:0});
+      if(typeof nextFirst!== 'undefined') firstPlayer = nextFirst;
+      xTurn = firstPlayer === 'X';
+      turnEl.textContent = xTurn ? 'X' : 'O';
+      statusMsg.textContent = 'Make your move.';
+      gsap.fromTo(boardEl, {scale:0.98}, {scale:1, duration:.25});
+    }
+
+    // Buttons
+    resetRoundBtn.addEventListener('click', ()=> clearBoard());
+    resetAllBtn.addEventListener('click', ()=>{ scores={X:0,O:0,D:0}; updateScore(); clearBoard(firstPlayer); });
+    swapStartBtn.addEventListener('click', ()=>{
+      const next = firstPlayer === 'X' ? 'O' : 'X';
+      gsap.to('.pill', {scale:1.03, yoyo:true, repeat:1, duration:.12});
+      clearBoard(next);
+    });
+
+    // Intro animation
+    gsap.fromTo('.card', {y:20, opacity:0}, {y:0, opacity:1, duration:.6, ease:'power3.out'});
+    gsap.fromTo('.cell', {opacity:0, y:10}, {opacity:1, y:0, duration:.4, ease:'power2.out', stagger:0.03});
+  })();
+  </script>
+</body>
+</html>
